@@ -38,6 +38,11 @@ pub const PROJECT_CONFIG: &str = ".dev/mise.toml";
 /// `share/action/dev-action.sh`.
 pub const CONFIG_FILENAME_VAR: &str = "MISE_DEFAULT_CONFIG_FILENAME";
 
+/// mise's `activate_shims` setting. The shell setup turns it off (see
+/// [`shell_setup`]), and a project with tools turns it back on in its env, so
+/// mise's shims are on `PATH` only inside such projects.
+pub const ACTIVATE_SHIMS_VAR: &str = "MISE_ACTIVATE_SHIMS";
+
 /// A tool for mise: its name, version, and options, e.g. `aws` at `2.37`
 /// with `symlink_bins = "true"`.
 #[derive(Clone, Debug, PartialEq)]
@@ -653,10 +658,20 @@ fn is_current(ctx: &crate::Context, mise: &Path) -> crate::Result<bool> {
 /// `mise activate` prints the `PATH` it was run with, so its output can't be
 /// saved and replayed later. Running it when the setup loads keeps the shell's
 /// own `PATH`.
+///
+/// It also turns off mise's shims (`activate_shims`, on by default), unless
+/// [`ACTIVATE_SHIMS_VAR`] is already set. With them on, every tool mise ever
+/// installed is on `PATH` everywhere, and running one outside the projects
+/// that pin it fails with a mise error. A project with tools turns them back
+/// on in its env. The var stays exported, since `activate` and every prompt
+/// after it run `mise hook-env`, which reads the setting again.
 fn shell_setup(mise: &Path) -> String {
     let mise = sh_quote(&mise.to_string_lossy());
+    let var = ACTIVATE_SHIMS_VAR;
     format!(
-        r#"if [ -n "${{ZSH_VERSION:-}}" ]; then
+        r#": "${{{var}=false}}"
+export {var}
+if [ -n "${{ZSH_VERSION:-}}" ]; then
   eval "$({mise} activate zsh)"
 elif [ -n "${{BASH_VERSION:-}}" ]; then
   eval "$({mise} activate bash)"

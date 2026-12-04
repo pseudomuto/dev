@@ -72,7 +72,8 @@ pub struct Project {
     /// loaded with.
     ///
     /// A project with tools also gets [`mise::CONFIG_FILENAME_VAR`], so mise
-    /// loads the project's tools in it.
+    /// loads the project's tools in it, and [`mise::ACTIVATE_SHIMS_VAR`]
+    /// (`true`, unless dev.yaml sets it), so mise's shims are on there.
     pub env: Vec<(String, String)>,
     /// Run by `dev <name>`, by name.
     pub commands: BTreeMap<String, ProjectCommand>,
@@ -190,6 +191,12 @@ impl Project {
                 let at = mise::PROJECT_CONFIG.to_string();
                 let i = env.partition_point(|(name, _)| name.as_str() < mise::CONFIG_FILENAME_VAR);
                 env.insert(i, (mise::CONFIG_FILENAME_VAR.to_string(), at));
+                // The shell setup turns mise's shims off; they're on inside a
+                // project with tools. A value from dev.yaml wins.
+                if !env.iter().any(|(name, _)| name == mise::ACTIVATE_SHIMS_VAR) {
+                    let i = env.partition_point(|(name, _)| name.as_str() < mise::ACTIVATE_SHIMS_VAR);
+                    env.insert(i, (mise::ACTIVATE_SHIMS_VAR.to_string(), "true".to_string()));
+                }
             }
             specs.insert(at, DepSpec::Tools);
         }
