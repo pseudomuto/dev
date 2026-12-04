@@ -407,6 +407,34 @@ fn a_project_with_tools_points_mise_at_its_config_only_inside_it() -> Result<()>
     Ok(())
 }
 
+#[test]
+fn a_project_with_tools_turns_mises_shims_on_only_inside_it() -> Result<()> {
+    let mut sh = Shell::new()?;
+    // What the mise shell setup leaves in the shell.
+    sh.env.insert("MISE_ACTIVATE_SHIMS".to_string(), "false".to_string());
+    sh.project(".config", "deps:\n  jq: \"1.7\"\n")?;
+    sh.project("proj", "name: proj\ndeps:\n  node: lts\n")?;
+    sh.project("plain", "name: plain\n")?;
+
+    sh.cd(&sh.path("elsewhere"))?;
+    assert_eq!(
+        Some("false"),
+        sh.get("MISE_ACTIVATE_SHIMS"),
+        "global tools leave them off"
+    );
+
+    sh.cd(&sh.path("proj/src"))?;
+    assert_eq!(Some("true"), sh.get("MISE_ACTIVATE_SHIMS"));
+
+    sh.cd(&sh.path("plain"))?;
+    assert_eq!(Some("false"), sh.get("MISE_ACTIVATE_SHIMS"), "a project without tools");
+
+    let home = sh.home.path().to_path_buf();
+    sh.cd(&home)?;
+    assert_eq!(Some("false"), sh.get("MISE_ACTIVATE_SHIMS"));
+    Ok(())
+}
+
 /// Runs `script` in bash, in `$HOME`,
 /// with the real `dev` and a fake `mise` first on `PATH`. The fake logs each
 /// call, with the `MISE_DEFAULT_CONFIG_FILENAME` it saw, to `$HOME/calls`.

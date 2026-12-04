@@ -568,6 +568,7 @@ fn from_yaml_points_mise_at_the_project_config_when_there_are_tools() -> Result<
     assert_eq!(
         vec![
             ("A".to_string(), "a".to_string()),
+            ("MISE_ACTIVATE_SHIMS".to_string(), "true".to_string()),
             ("MISE_DEFAULT_CONFIG_FILENAME".to_string(), ".dev/mise.toml".to_string()),
             ("Z".to_string(), "z".to_string()),
         ],
@@ -576,6 +577,20 @@ fn from_yaml_points_mise_at_the_project_config_when_there_are_tools() -> Result<
 
     let project = parse("name: demo\ndeps:\n  brew: [jq]\n")?;
     assert!(project.env.is_empty(), "no tools, so mise needs no project config");
+    Ok(())
+}
+
+#[test]
+fn from_yaml_keeps_mises_shims_setting_from_env() -> Result<()> {
+    let project = parse("name: demo\nenv:\n  MISE_ACTIVATE_SHIMS: \"false\"\ndeps:\n  node: lts\n")?;
+    assert_eq!(
+        vec![
+            ("MISE_ACTIVATE_SHIMS".to_string(), "false".to_string()),
+            ("MISE_DEFAULT_CONFIG_FILENAME".to_string(), ".dev/mise.toml".to_string()),
+        ],
+        project.env,
+        "a project can keep mise's shims off"
+    );
     Ok(())
 }
 

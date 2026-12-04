@@ -29,6 +29,12 @@ deps:
   tools apply inside the project and nowhere else. Your own mise configs are never changed. In the project, dev's file
   wins over its `mise.toml`, and loses to `.mise.toml` and `mise.local.toml`.
 
+  mise's [shims](https://mise.jdx.dev/dev-tools/shims.html) are on `PATH` only inside a project with tools: the shell
+  setup turns them off, and the project's env sets `MISE_ACTIVATE_SHIMS=true`. Elsewhere, running a tool mise installed
+  for some other project finds whatever else is on `PATH`, or nothing, instead of failing with a mise error. To keep
+  shims off in a project, set `MISE_ACTIVATE_SHIMS: "false"` in its `env`. To keep them on everywhere, export
+  `MISE_ACTIVATE_SHIMS=true` before `eval "$(dev shell-init)"`. The var wins over `activate_shims` in your mise config.
+
   To pass [tool options](https://mise.jdx.dev/dev-tools/#tool-options), use a map with a `version`:
 
   ```yaml

@@ -1,6 +1,6 @@
 mod common;
 
-use std::{fs, path::PathBuf};
+use std::{fs, path::PathBuf, process::Command};
 
 use common::capturing_ctx;
 use dev::{
@@ -65,7 +65,9 @@ exit 0"#,
 /// The shell setup expected for the mise at `path`.
 fn setup_for(path: &std::path::Path) -> String {
     format!(
-        r#"if [ -n "${{ZSH_VERSION:-}}" ]; then
+        r#": "${{MISE_ACTIVATE_SHIMS=false}}"
+export MISE_ACTIVATE_SHIMS
+if [ -n "${{ZSH_VERSION:-}}" ]; then
   eval "$('{p}' activate zsh)"
 elif [ -n "${{BASH_VERSION:-}}" ]; then
   eval "$('{p}' activate bash)"
@@ -99,6 +101,76 @@ fn binary_uses_an_external_mise_as_is() -> Result<()> {
         "an external mise is never checked or updated"
     );
     assert!(!dir.path().join("managed/mise").exists());
+    Ok(())
+}
+
+/// The shells the setup supports, each with its flag to skip the user's rc
+/// files: bash, and zsh when it's installed (always on macOS).
+fn setup_shells() -> Vec<(&'static str, &'static str)> {
+    let mut shells = vec![("/bin/bash", "--norc")];
+    if let Some(zsh) = ["/bin/zsh", "/usr/bin/zsh"]
+        .into_iter()
+        .find(|z| std::path::Path::new(z).is_file())
+    {
+        shells.push((zsh, "-f"));
+    }
+    shells
+}
+
+/// Writes the shell setup for a fake mise, then sources it in `shell` after
+/// `before`. The fake's `activate` prints a line that echoes the
+/// `MISE_ACTIVATE_SHIMS` mise saw, which every later `mise hook-env` sees
+/// too, and the shell echoes its own. Returns stdout.
+#[allow(clippy::disallowed_methods)]
+fn source_setup((shell, no_rc): (&str, &str), before: &str) -> Result<String> {
+    let dir = tempdir()?;
+    let body = r#"[ "$1" = activate ] && echo 'echo "mise saw ${MISE_ACTIVATE_SHIMS-unset}"'
+exit 0"#;
+    script(&dir, "external/mise", body)?;
+    let task = Binary::default()
+        .with_search_path(dir.path().join("external"))
+        .with_install_path(dir.path().join("managed/mise"))
+        .with_install_url(format!("file://{}", dir.path().join("missing").display()))
+        .with_shell_dir(dir.path().join("shell"));
+    task.apply(&mut capturing_ctx().0)?;
+
+    let script = format!(
+        "{before}\n. '{}'\necho \"shell has ${{MISE_ACTIVATE_SHIMS-unset}}\"\n",
+        dir.path().join("shell/mise").display()
+    );
+    let output = Command::new(shell)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .args([no_rc, "-c", &script])
+        .output()?;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{shell} stderr: {stderr}");
+    Ok(String::from_utf8(output.stdout)?)
+}
+
+#[test]
+fn shell_setup_turns_off_mises_shims() -> Result<()> {
+    for shell in setup_shells() {
+        assert_eq!(
+            "mise saw false\nshell has false\n",
+            source_setup(shell, "")?,
+            "{}: shims are off by default",
+            shell.0
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn shell_setup_keeps_mises_shims_when_asked_for() -> Result<()> {
+    for shell in setup_shells() {
+        assert_eq!(
+            "mise saw true\nshell has true\n",
+            source_setup(shell, "export MISE_ACTIVATE_SHIMS=true")?,
+            "{}",
+            shell.0
+        );
+    }
     Ok(())
 }
 
